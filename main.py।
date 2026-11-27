@@ -1,0 +1,105 @@
+
+import os
+from telegram import Update
+from telegram.ext import (
+    Application,
+    CommandHandler,
+    MessageHandler,
+    ContextTypes,
+    filters
+)
+from openai import AsyncOpenAI
+
+BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+API_KEY = os.getenv("FREEMODEL_API_KEY")
+
+client = AsyncOpenAI(
+    api_key=API_KEY,
+    base_url="https://freemodel.in/v1"
+)
+
+history = {}
+
+SYSTEM_PROMPT = """
+You are MAYAD AI CODER BOT.
+You are a professional AI programming assistant.
+Help users write, debug, explain and improve code.
+Support Python, HTML, CSS, JavaScript and Android development.
+Give complete code when requested.
+Explain solutions clearly.
+Reply in the user's language.
+"""
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "🤖 Welcome to MAYAD AI CODER BOT!\n\n"
+        "I can help you with:\n"
+        "💻 Code Generation\n"
+        "🌐 Website Development\n"
+        "🐍 Python Programming\n"
+        "🛠️ Bug Fixing\n"
+        "📚 Code Explanation\n\n"
+        "Send me your coding request!"
+    )
+
+async def clear(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    history.pop(update.effective_user.id, None)
+    await update.message.reply_text("✅ Chat history cleared!")
+
+async def chat(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    question = update.message.text
+
+    if user_id not in history:
+        history[user_id] = []
+
+    history[user_id].append({
+        "role": "user",
+        "content": question
+    })
+
+    await update.message.reply_text("⚡ MAYAD AI is thinking...")
+
+    try:
+        response = await client.chat.completions.create(
+            model="gpt-6-luna",
+            messages=[
+                {"role": "system", "content": SYSTEM_PROMPT},
+                *history[user_id][-10:]
+            ],
+            max_tokens=2500
+        )
+
+        answer = response.choices[0].message.content
+        answer = answer or "No response received."
+
+        history[user_id].append({
+            "role": "assistant",
+            "content": answer
+        })
+
+        for i in range(0, len(answer), 4000):
+            await update.message.reply_text(answer[i:i+4000])
+
+    except Exception:
+        await update.message.reply_text(
+            "❌ AI Error! Please try again later."
+        )
+
+def main():
+    if not BOT_TOKEN or not API_KEY:
+        raise ValueError("Missing environment variables!")
+
+    app = Application.builder().token(BOT_TOKEN).build()
+
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("clear", clear))
+    app.add_handler(
+        MessageHandler(filters.TEXT & ~filters.COMMAND, chat)
+    )
+
+    print("MAYAD AI CODER BOT is running!")
+    app.run_polling()
+
+if __name__ == "__main__":
+    main()
